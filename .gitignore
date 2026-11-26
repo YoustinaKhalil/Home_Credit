@@ -1,0 +1,5 @@
+input/
+*.ipynb
+submission.csv
+__pycache__/
+.vscode/
