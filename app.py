@@ -220,7 +220,8 @@ st.markdown(f"""
     font-family: 'Material Symbols Rounded' !important;
 }}
 
-.stApp {{ background: var(--bg); color: var(--text); direction: {"rtl" if IS_AR else "ltr"}; }}
+.stApp {{ background: var(--bg); color: var(--text); }}
+[data-testid="stMain"], section.main, [data-testid="stSidebar"] > div {{ direction: {"rtl" if IS_AR else "ltr"}; }}
 [data-testid="stHeader"] {{ background: transparent; }}
 [data-testid="stSidebar"] {{ background: var(--card); border-inline-end: 1px solid var(--border); }}
 .block-container {{ padding-top: 2rem; max-width: 1200px; }}
@@ -311,6 +312,16 @@ button[kind="primary"]:disabled {{ opacity: .45; }}
 .result .badge {{
     display: inline-block; margin: 8px 0 10px; padding: 8px 40px;
     border-radius: 999px; color: #fff; font-size: 2.3rem; font-weight: 700;
+}}
+
+/* موبايل */
+@media (max-width: 640px) {{
+    .block-container {{ padding: 1rem .8rem; }}
+    .hero {{ padding: 18px; }}
+    .hero h1 {{ font-size: 1.5rem; }}
+    .hero p {{ font-size: .9rem; }}
+    .result .big {{ font-size: 2.4rem; }}
+    .result .badge {{ font-size: 1.7rem; padding: 6px 28px; }}
 }}
 </style>
 """, unsafe_allow_html=True)
