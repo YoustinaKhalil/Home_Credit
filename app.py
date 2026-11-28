@@ -1,287 +1,324 @@
+import re
 
 import pandas as pd
 import streamlit as st
 
 from predictor import load_bundle, predict, risk_level
 
+st.set_page_config(page_title="Home Credit Risk", page_icon="🏦", layout="wide")
 
 # =====================================================
-# PAGE CONFIGURATION
+# 1. TEXTS  (key: (arabic, english))
 # =====================================================
 
-st.set_page_config(
-    page_title="Home Credit Risk",
-    page_icon="🏦",
-    layout="wide"
-)
-
-
-# =====================================================
-# LANGUAGE SETTINGS
-# =====================================================
-
-if "language" not in st.session_state:
-    st.session_state.language = "ar"
-
-
-def switch_language(lang):
-    st.session_state.language = lang
-
-
-LANG = st.session_state.language
-IS_AR = LANG == "ar"
-
-
-# =====================================================
-# TRANSLATIONS
-# =====================================================
-
-T = {
-    "ar": {
-        "title": "تقييم مخاطر التعثر في السداد",
-        "subtitle": "نظام ذكي لتقييم احتمالية تعثر العملاء في سداد القروض",
-        "language": "لغة التطبيق",
-        "arabic": "🇪🇬 العربية",
-        "english": "🇬🇧 English",
-        "sidebar_title": "الإعدادات",
-        "model_info": "معلومات النموذج",
-        "auc": "Validation ROC-AUC",
-        "threshold": "حد الخطورة المرتفعة",
-        "single_tab": "👤 عميل واحد",
-        "csv_tab": "📁 ملف CSV",
-        "personal_info": "البيانات الشخصية والمالية",
-        "contract": "نوع القرض",
-        "gender": "النوع",
-        "income_type": "مصدر الدخل",
-        "education": "المستوى التعليمي",
-        "family": "الحالة الاجتماعية",
-        "housing": "نوع السكن",
-        "occupation": "الوظيفة",
-        "organization": "نوع جهة العمل",
-        "region": "تقييم المنطقة",
-        "age": "العمر بالسنوات",
-        "income": "إجمالي الدخل السنوي",
-        "credit": "قيمة القرض",
-        "annuity": "قيمة القسط السنوي",
-        "goods": "سعر السلع الممولة",
-        "children": "عدد الأطفال",
-        "family_members": "عدد أفراد الأسرة",
-        "employed": "سنوات العمل",
-        "no_job": "لا يعمل / متقاعد",
-        "has_car": "يمتلك سيارة",
-        "car_age": "عمر السيارة بالسنوات",
-        "work_phone": "يمتلك هاتف عمل",
-        "ext_title": "التقييمات الخارجية",
-        "ext_desc": "أدخل التقييمات المتاحة، وألغِ تحديد الخانة إذا كانت القيمة غير متوفرة.",
-        "available": "متاح",
-        "extra": "إدخال تفاصيل إضافية (اختياري)",
-        "extra_title": "تفاصيل إضافية",
-        "registration": "سنوات منذ التسجيل",
-        "id_publish": "سنوات منذ إصدار الهوية",
-        "phone_change": "سنوات منذ تغيير الهاتف",
-        "bureau": "عدد استعلامات مكتب الائتمان خلال آخر سنة",
-        "calculate": "احسب مخاطر التعثر",
-        "probability": "احتمال التعثر",
-        "risk": "مستوى الخطورة",
-        "high": "مرتفع",
-        "medium": "متوسط",
-        "low": "منخفض",
-        "csv_desc": "ارفع ملف CSV يحتوي على بيانات العملاء بنفس الأعمدة المستخدمة في بيانات التدريب أو الاختبار.",
-        "upload": "ارفع ملف CSV",
-        "customers": "عدد العملاء",
-        "preview": "معاينة البيانات",
-        "predict_all": "تحليل جميع العملاء",
-        "success": "تم تحليل جميع العملاء بنجاح!",
-        "distribution": "توزيع مستويات الخطورة",
-        "download": "تحميل نتائج التوقع",
-        "empty": "الملف فارغ.",
-        "csv_error": "حدث خطأ أثناء قراءة الملف",
-        "prediction_error": "حدث خطأ أثناء التنبؤ",
-        "model_error": "حدث خطأ أثناء تحميل النموذج",
-        "footer": "نظام تقييم مخاطر القروض باستخدام Machine Learning",
-        "high_message": "احتمالية تعثر مرتفعة",
-        "medium_message": "احتمالية تعثر متوسطة",
-        "low_message": "احتمالية تعثر منخفضة",
-        "result_preview": "معاينة النتائج",
-    },
-
-    "en": {
-        "title": "Loan Default Risk Assessment",
-        "subtitle": "An intelligent system for evaluating the probability of customer loan default",
-        "language": "Application Language",
-        "arabic": "🇪🇬 العربية",
-        "english": "🇬🇧 English",
-        "sidebar_title": "Settings",
-        "model_info": "Model Information",
-        "auc": "Validation ROC-AUC",
-        "threshold": "High-Risk Threshold",
-        "single_tab": "👤 Single Applicant",
-        "csv_tab": "📁 CSV File",
-        "personal_info": "Personal & Financial Information",
-        "contract": "Contract Type",
-        "gender": "Gender",
-        "income_type": "Income Type",
-        "education": "Education Level",
-        "family": "Family Status",
-        "housing": "Housing Type",
-        "occupation": "Occupation",
-        "organization": "Organization Type",
-        "region": "Region Rating",
-        "age": "Age (Years)",
-        "income": "Total Annual Income",
-        "credit": "Credit Amount",
-        "annuity": "Annual Annuity",
-        "goods": "Goods Price",
-        "children": "Number of Children",
-        "family_members": "Family Members",
-        "employed": "Years Employed",
-        "no_job": "Unemployed / Retired",
-        "has_car": "Owns a Car",
-        "car_age": "Car Age (Years)",
-        "work_phone": "Has Work Phone",
-        "ext_title": "External Credit Scores",
-        "ext_desc": "Enter available scores. Uncheck the box if a value is unavailable.",
-        "available": "Available",
-        "extra": "Enter Additional Details (Optional)",
-        "extra_title": "Additional Details",
-        "registration": "Years Since Registration",
-        "id_publish": "Years Since ID Published",
-        "phone_change": "Years Since Phone Change",
-        "bureau": "Credit Bureau Requests (Last Year)",
-        "calculate": "Calculate Default Risk",
-        "probability": "Default Probability",
-        "risk": "Risk Level",
-        "high": "High",
-        "medium": "Medium",
-        "low": "Low",
-        "csv_desc": "Upload a CSV file containing applicant data with the same columns used in the training or test dataset.",
-        "upload": "Upload CSV File",
-        "customers": "Number of Applicants",
-        "preview": "Data Preview",
-        "predict_all": "Predict for All Applicants",
-        "success": "All applicants were analyzed successfully!",
-        "distribution": "Risk Level Distribution",
-        "download": "Download Predictions",
-        "empty": "The uploaded file is empty.",
-        "csv_error": "Error while reading the file",
-        "prediction_error": "Prediction error",
-        "model_error": "Error while loading the model",
-        "footer": "Loan Risk Assessment System Powered by Machine Learning",
-        "high_message": "High probability of default",
-        "medium_message": "Medium probability of default",
-        "low_message": "Low probability of default",
-        "result_preview": "Prediction Results",
-    }
+TXT = {
+    "title": ("تقييم مخاطر التعثر في السداد", "Loan Default Risk Assessment"),
+    "subtitle": ("نظام ذكي لتقييم احتمالية تعثر العملاء في سداد القروض",
+                 "An intelligent system for estimating the probability of loan default"),
+    "model_info": ("معلومات النموذج", "Model Information"),
+    "auc": ("ROC-AUC", "Validation ROC-AUC"),
+    "threshold": ("حد الخطورة المرتفعة", "High-Risk Threshold"),
+    "tab1": ("👤 عميل واحد", "👤 Single Applicant"),
+    "tab2": ("📁 ملف CSV", "📁 CSV File"),
+    "personal": ("البيانات الشخصية والمالية", "Personal & Financial Information"),
+    "contract": ("نوع القرض", "Contract Type"),
+    "gender": ("النوع", "Gender"),
+    "income_type": ("مصدر الدخل", "Income Type"),
+    "education": ("المستوى التعليمي", "Education Level"),
+    "family": ("الحالة الاجتماعية", "Family Status"),
+    "housing": ("نوع السكن", "Housing Type"),
+    "occupation": ("الوظيفة", "Occupation"),
+    "organization": ("نوع جهة العمل", "Organization Type"),
+    "subtype": ("التصنيف الفرعي", "Sub-type"),
+    "type_word": ("النوع", "Type"),
+    "region": ("تقييم المنطقة", "Region Rating"),
+    "age": ("العمر بالسنوات", "Age (Years)"),
+    "income": ("إجمالي الدخل السنوي", "Total Annual Income"),
+    "credit": ("قيمة القرض", "Credit Amount"),
+    "annuity": ("قيمة القسط السنوي", "Annual Annuity"),
+    "goods": ("سعر السلع الممولة", "Goods Price"),
+    "children": ("عدد الأطفال", "Number of Children"),
+    "family_members": ("عدد أفراد الأسرة", "Family Members"),
+    "employed": ("سنوات العمل", "Years Employed"),
+    "car_age": ("عمر السيارة بالسنوات", "Car Age (Years)"),
+    "no_job": ("لا يعمل / متقاعد", "Unemployed / Retired"),
+    "has_car": ("يمتلك سيارة", "Owns a Car"),
+    "work_phone": ("يمتلك هاتف عمل", "Has Work Phone"),
+    "external_scores": ("التقييمات الخارجية", "External Credit Scores"),
+    "external_desc": ("ألغِ تحديد الخانة إذا كانت القيمة غير متوفرة.",
+                      "Uncheck the box if a score is unavailable."),
+    "external_score": ("التقييم الخارجي", "External Score"),
+    "available": ("متاح", "Available"),
+    "extra": ("تفاصيل إضافية (اختياري)", "Additional Details (Optional)"),
+    "use_extra": ("استخدام التفاصيل الإضافية", "Use additional details"),
+    "registration": ("سنوات منذ التسجيل", "Years Since Registration"),
+    "id_published": ("سنوات منذ إصدار الهوية", "Years Since ID Published"),
+    "phone_change": ("سنوات منذ تغيير الهاتف", "Years Since Phone Change"),
+    "bureau": ("استعلامات مكتب الائتمان (آخر سنة)", "Credit Bureau Requests (Last Year)"),
+    "calculate": ("احسب مخاطر التعثر", "Calculate Default Risk"),
+    "probability": ("احتمال التعثر", "Default Probability"),
+    "risk": ("مستوى الخطورة", "Risk Level"),
+    "High": ("مرتفع", "High"),
+    "Medium": ("متوسط", "Medium"),
+    "Low": ("منخفض", "Low"),
+    "High_msg": ("احتمالية تعثر مرتفعة", "High probability of default"),
+    "Medium_msg": ("احتمالية تعثر متوسطة", "Medium probability of default"),
+    "Low_msg": ("احتمالية تعثر منخفضة", "Low probability of default"),
+    # --- data validation (errors block the calculation, warnings don't) ---
+    "e_maternity": ("لا يمكن أن يكون العميل ذكرًا وفي إجازة أمومة.",
+                    "An applicant cannot be male and on maternity leave."),
+    "e_employed": ("سنوات العمل ({y}) غير ممكنة لعميل عمره {a} سنة.",
+                   "Years employed ({y}) is not possible for an applicant aged {a}."),
+    "e_income": ("إجمالي الدخل يجب أن يكون أكبر من صفر.", "Income must be greater than zero."),
+    "e_credit": ("قيمة القرض يجب أن تكون أكبر من صفر.", "Credit amount must be greater than zero."),
+    "e_family": ("عدد أفراد الأسرة ({f}) يجب ألا يقل عن عدد الأطفال + العميل نفسه ({c}+1).",
+                 "Family members ({f}) must be at least children + the applicant ({c}+1)."),
+    "e_days": ("«{n}» ({y} سنة) أكبر من عمر العميل ({a}).",
+               "'{n}' ({y} years) is greater than the applicant's age ({a})."),
+    "w_notworking": ("مصدر الدخل «{i}» يعني غالبًا أن العميل لا يعمل، فعّل «لا يعمل / متقاعد».",
+                     "Income type '{i}' usually means the applicant is not working. Consider ticking 'Unemployed / Retired'."),
+    "w_working": ("حددت أن العميل لا يعمل، لكن مصدر الدخل «{i}» يدل على عمل.",
+                  "Marked as not working, but income type '{i}' implies employment."),
+    "w_edu": ("العمر ({a}) صغير بالنسبة للمستوى التعليمي المختار.",
+              "Age ({a}) is low for the selected education level."),
+    "w_pension": ("متقاعد بعمر {a} سنة غير معتاد، راجع البيانات.",
+                  "A pensioner aged {a} is unusual, please double-check."),
+    "w_car": ("عمر السيارة ({c}) أكبر من المدة منذ بلوغ العميل 18 سنة.",
+              "Car age ({c}) exceeds the years since the applicant turned 18."),
+    "w_ratio": ("قيمة القرض أكبر من 20 ضعف الدخل السنوي، راجع الأرقام.",
+                "Credit amount is more than 20x the annual income, please double-check."),
+    "w_annuity": ("القسط السنوي أكبر من إجمالي الدخل السنوي، راجع الأرقام.",
+                  "Annual annuity is larger than the annual income, please double-check."),
+    # --- CSV tab ---
+    "csv_desc": ("ارفع ملف CSV يحتوي على بيانات العملاء بنفس أعمدة بيانات التدريب.",
+                 "Upload a CSV file with applicant data using the same columns as the training data."),
+    "upload": ("ارفع ملف CSV", "Upload CSV File"),
+    "count": ("عدد العملاء", "Number of Applicants"),
+    "preview": ("معاينة البيانات", "Data Preview"),
+    "run_all": ("تحليل جميع العملاء", "Predict for All Applicants"),
+    "done": ("تم تحليل جميع العملاء بنجاح!", "All applicants were analyzed successfully!"),
+    "results": ("نتائج التوقع", "Prediction Results"),
+    "distribution": ("توزيع مستويات الخطورة", "Risk Level Distribution"),
+    "download": ("تحميل النتائج", "Download Predictions"),
+    "empty": ("الملف فارغ.", "The uploaded file is empty."),
+    "err_csv": ("خطأ أثناء قراءة الملف", "Error while reading the file"),
+    "err_pred": ("خطأ أثناء التنبؤ", "Prediction error"),
+    "err_model": ("خطأ أثناء تحميل النموذج", "Error while loading the model"),
+    "footer": ("نظام تقييم مخاطر القروض باستخدام التعلم الآلي",
+               "Loan risk assessment powered by machine learning"),
 }
 
-t = T[LANG]
+CAT_AR = {
+    "Cash loans": "قرض نقدي", "Revolving loans": "قرض متجدد",
+    "M": "ذكر", "F": "أنثى", "XNA": "غير محدد", "Unknown": "غير معروف",
+    "Working": "يعمل", "State servant": "موظف حكومي",
+    "Commercial associate": "موظف بالقطاع التجاري", "Pensioner": "متقاعد",
+    "Unemployed": "عاطل عن العمل", "Student": "طالب", "Businessman": "رجل أعمال",
+    "Maternity leave": "إجازة أمومة",
+    "Higher education": "تعليم عالٍ", "Secondary / secondary special": "تعليم ثانوي",
+    "Incomplete higher": "تعليم عالٍ غير مكتمل", "Lower secondary": "تعليم إعدادي",
+    "Academic degree": "درجة أكاديمية",
+    "Married": "متزوج", "Single / not married": "أعزب", "Civil marriage": "زواج مدني",
+    "Widow": "أرمل", "Separated": "منفصل",
+    "House / apartment": "منزل / شقة", "Rented apartment": "شقة إيجار",
+    "With parents": "مع الوالدين", "Municipal apartment": "سكن بلدي",
+    "Office apartment": "سكن مكتبي", "Co-op apartment": "سكن تعاوني",
+    "Accountants": "محاسبون", "Cleaning staff": "عمال نظافة", "Cooking staff": "عمال مطبخ",
+    "Core staff": "موظفون أساسيون", "Drivers": "سائقون", "HR staff": "موارد بشرية",
+    "High skill tech staff": "متخصصون تقنيون", "IT staff": "تقنية المعلومات",
+    "Laborers": "عمال", "Low-skill Laborers": "عمالة منخفضة المهارة", "Managers": "مديرون",
+    "Medicine staff": "طاقم طبي", "Private service staff": "خدمات خاصة",
+    "Realty agents": "وكلاء عقارات", "Sales staff": "مبيعات", "Secretaries": "سكرتارية",
+    "Security staff": "أفراد أمن", "Waiters/barmen staff": "نُدُل",
+    "Advertising": "إعلان", "Agriculture": "زراعة", "Bank": "بنك", "Cleaning": "نظافة",
+    "Construction": "إنشاءات", "Culture": "ثقافة", "Electricity": "كهرباء",
+    "Emergency": "طوارئ", "Government": "جهة حكومية", "Hotel": "فندق", "Housing": "إسكان",
+    "Insurance": "تأمين", "Kindergarten": "روضة أطفال", "Legal Services": "خدمات قانونية",
+    "Medicine": "طب", "Military": "عسكري", "Mobile": "اتصالات محمولة", "Other": "أخرى",
+    "Police": "شرطة", "Postal": "بريد", "Religion": "مؤسسة دينية", "Restaurant": "مطعم",
+    "School": "مدرسة", "Security": "أمن", "Security Ministries": "وزارات أمنية",
+    "Self-employed": "عمل حر", "Services": "خدمات", "Telecom": "اتصالات",
+    "University": "جامعة",
+    # مجموعات الأنواع المرقمة (Business Entity Type 1/2/3 ...)
+    "Business Entity": "كيان تجاري", "Industry": "صناعة", "Trade": "تجارة", "Transport": "نقل",
+}
+
+# اختيارات تظهر دايمًا في آخر القائمة
+LAST = {"Other", "XNA", "Unknown"}
+
+# قيم افتراضية منطقية بدل أول عنصر في الترتيب الأبجدي
+DEFAULTS = {
+    "NAME_CONTRACT_TYPE": "Cash loans", "CODE_GENDER": "F", "NAME_INCOME_TYPE": "Working",
+    "NAME_EDUCATION_TYPE": "Secondary / secondary special", "NAME_FAMILY_STATUS": "Married",
+    "NAME_HOUSING_TYPE": "House / apartment", "OCCUPATION_TYPE": "Laborers",
+}
+
+# "Industry: type 7" / "Business Entity Type 3" -> (group, number)
+TYPED = re.compile(r"^(.+?):? ?[Tt]ype (\d+)$")
+
+# =====================================================
+# 2. LANGUAGE & THEME
+# =====================================================
+
+st.session_state.setdefault("lang", "ar")
+st.session_state.setdefault("theme", "System")
+
+_, c_lang, c_theme = st.columns([5, 2, 2])
+c_lang.selectbox("اللغة / Language", ["ar", "en"], key="lang",
+                 format_func=lambda x: "عربي" if x == "ar" else "English")
+
+IS_AR = st.session_state.lang == "ar"
+t = {k: v[0 if IS_AR else 1] for k, v in TXT.items()}
+
+# label والنصوص ثابتة (ثنائية اللغة) عشان الـ widget ما يتغيرش مع تغيير اللغة
+THEME_NAMES = {"System": "💻 تلقائي / System", "Light": "☀️ أبيض / Light", "Dark": "🌙 أسود / Dark"}
+c_theme.selectbox("المظهر / Appearance", list(THEME_NAMES), key="theme",
+                  format_func=THEME_NAMES.get)
+theme = st.session_state.theme if st.session_state.theme in THEME_NAMES else "System"
+
+
+def cat(value):
+    return CAT_AR.get(value, value) if IS_AR else value
 
 
 # =====================================================
-# LANGUAGE SWITCHER CSS
+# 3. STYLE
 # =====================================================
 
-direction = "rtl" if IS_AR else "ltr"
-alignment = "right" if IS_AR else "left"
+PALETTE = {
+    "Light": "--bg:#f4f6fb;--card:#ffffff;--text:#172033;--muted:#64748b;"
+             "--border:#dbe3ef;--accent:#2563eb;--input:#ffffff;--outline:#94a3b8;--btn:#2563eb;",
+    "Dark": "--bg:#0b1220;--card:#0f1a2b;--text:#f8fafc;--muted:#a9b8cf;"
+            "--border:#e2e8f0;--accent:#6aa5ff;--input:#101b2d;--outline:#e2e8f0;--btn:#2563eb;",
+}
 
-st.markdown(
-    f"""
-    <style>
-    .stApp {{
-        direction: {direction};
-    }}
+# الجداول والرسوم بتتلون من ثيم Streamlit الفاتح، فنقلبها في الدارك
+INVERT = '[data-testid="stDataFrame"], [data-testid="stVegaLiteChart"] { filter: invert(1) hue-rotate(180deg); }'
 
-    [data-testid="stAppViewContainer"] {{
-        direction: {direction};
-    }}
+if theme == "System":  # يتبع إعداد الجهاز/المتصفح تلقائيًا
+    root_css = (f":root {{ {PALETTE['Light']} color-scheme: light dark; }}"
+                f"@media (prefers-color-scheme: dark) {{ :root {{ {PALETTE['Dark']} }} {INVERT} }}")
+else:
+    root_css = f":root {{ {PALETTE[theme]} color-scheme: {theme.lower()}; }}"
+    if theme == "Dark":
+        root_css += INVERT
 
-    [data-testid="stHeader"] {{
-        direction: {direction};
-    }}
+st.markdown(f"""
+<style>
+@import url('https://fonts.googleapis.com/css2?family=Cairo:wght@400;600;700&display=swap');
 
-    [data-testid="stSidebar"] {{
-        direction: {direction};
-    }}
+{root_css}
 
-    [data-testid="stMarkdownContainer"] {{
-        direction: {direction};
-        text-align: {alignment};
-    }}
+/* خط عربي جميل - بدون لمس أيقونات Streamlit */
+.stApp, .stApp p, .stApp label, .stApp li, .stApp h1, .stApp h2, .stApp h3,
+.stApp input, .stApp button, .stApp textarea {{
+    font-family: 'Cairo', sans-serif;
+}}
 
-    [data-testid="stMetric"] {{
-        direction: {direction};
-        text-align: {alignment};
-    }}
+/* إصلاح الأيقونات: لازم تاخد خط Material Symbols */
+[data-testid="stIconMaterial"], .material-symbols-rounded {{
+    font-family: 'Material Symbols Rounded' !important;
+}}
 
-    [data-testid="stTextInput"],
-    [data-testid="stNumberInput"],
-    [data-testid="stSelectbox"],
-    [data-testid="stMultiSelect"],
-    [data-testid="stFileUploader"] {{
-        direction: {direction};
-        text-align: {alignment};
-    }}
+.stApp {{ background: var(--bg); color: var(--text); direction: {"rtl" if IS_AR else "ltr"}; }}
+[data-testid="stHeader"] {{ background: transparent; }}
+[data-testid="stSidebar"] {{ background: var(--card); border-inline-end: 1px solid var(--border); }}
+.block-container {{ padding-top: 2rem; max-width: 1200px; }}
+footer {{ visibility: hidden; }}
 
-    .main-title {{
-        font-size: 30px;
-        font-weight: 750;
-        text-align: {alignment};
-        margin-bottom: 5px;
-    }}
+.stApp p, .stApp label, .stApp li, .stApp h1, .stApp h2, .stApp h3,
+[data-testid="stWidgetLabel"] *, [data-testid="stMetricValue"] * {{
+    color: var(--text); text-align: {"right" if IS_AR else "left"};
+}}
+[data-testid="stCaptionContainer"] *, [data-testid="stMetricLabel"] * {{ color: var(--muted) !important; }}
 
-    .main-subtitle {{
-        color: #8b95a5;
-        font-size: 15px;
-        text-align: {alignment};
-        margin-bottom: 20px;
-    }}
+/* بطاقات */
+[data-testid="stExpander"], [data-testid="stMetric"],
+[data-testid="stFileUploader"] section, [data-testid="stVerticalBlockBorderWrapper"] {{
+    background: var(--card); border: 1px solid var(--border); border-radius: 14px;
+}}
+[data-testid="stMetric"] {{ padding: 14px 18px; }}
 
-    .section-title {{
-        font-size: 20px;
-        font-weight: 650;
-        margin-top: 15px;
-        margin-bottom: 12px;
-        text-align: {alignment};
-    }}
+/* مدخلات */
+input, textarea, [data-baseweb="select"] > div, [data-baseweb="input"] > div,
+[data-testid="stNumberInput"] button {{
+    background: var(--input) !important; color: var(--text) !important;
+    border-color: var(--border) !important; border-radius: 10px !important;
+}}
+[data-baseweb="popover"] *, [data-baseweb="menu"] {{ background: var(--card) !important; color: var(--text) !important; }}
 
-    </style>
-    """,
-    unsafe_allow_html=True
-)
+/* رفع الملفات: خلفية سوداء + إطار أبيض + كلام أبيض */
+[data-testid="stFileUploaderDropzone"], [data-testid="stFileUploader"] section {{
+    background: var(--card) !important; border: 1px dashed var(--outline) !important; border-radius: 14px;
+}}
+[data-testid="stFileUploaderDropzone"] *, [data-testid="stFileUploader"] section * {{ color: var(--text) !important; }}
+[data-testid="stFileUploaderDropzone"] button, [data-testid="stFileUploader"] section button {{
+    background: var(--input) !important; border: 1px solid var(--outline) !important;
+}}
+[data-testid="stFileUploaderFile"], [data-testid="stFileChip"] {{
+    background: var(--card) !important; border: 1px solid var(--outline) !important; border-radius: 10px;
+}}
+[data-testid="stFileUploaderFile"] *, [data-testid="stFileChip"] * {{ color: var(--text) !important; }}
 
+/* رسائل التنبيه (info / success / warning / error): خلفية داكنة + إطار + كلام واضح */
+[data-baseweb="notification"], [data-testid="stAlertContainer"] {{
+    background: var(--card) !important; border: 1px solid var(--outline) !important; border-radius: 12px !important;
+}}
+[data-testid="stAlertContainer"] [data-baseweb="notification"] {{ border: none !important; background: transparent !important; }}
+[data-testid="stAlert"] *, [data-testid="stAlertContainer"] * {{ color: var(--text) !important; }}
+
+/* حلقة الفوكس الحمرا بتاعة Streamlit */
+div.stButton > button:focus, div.stButton > button:focus-visible,
+div.stDownloadButton > button:focus, div.stDownloadButton > button:focus-visible {{
+    outline: 2px solid var(--outline) !important; box-shadow: none !important;
+}}
+
+/* خطوط فاصلة وإطارات بيضا بدل الرمادي */
+hr {{ border-color: var(--outline) !important; opacity: .6; }}
+[data-baseweb="checkbox"] > span:first-of-type {{ border-color: var(--outline) !important; }}
+[data-baseweb="select"] div {{ background-color: var(--input) !important; }}
+[data-baseweb="select"] svg {{ fill: var(--text) !important; }}
+[data-baseweb="select"] > div:focus-within, [data-baseweb="input"]:focus-within,
+[data-baseweb="base-input"]:focus-within {{ border-color: var(--outline) !important; box-shadow: none !important; }}
+[data-baseweb="tab-highlight"] {{ background-color: var(--accent) !important; }}
+[data-baseweb="tab-border"] {{ background-color: var(--border) !important; }}
+
+/* تبويبات */
+button[role="tab"] p {{ color: var(--muted) !important; font-weight: 600; }}
+button[role="tab"][aria-selected="true"] p {{ color: var(--accent) !important; }}
+
+/* أزرار */
+div.stButton > button, div.stDownloadButton > button {{
+    width: 100%; min-height: 46px; border-radius: 10px; font-weight: 700;
+    background: var(--card); border: 1px solid var(--border);
+}}
+button[kind="primary"] {{ background: var(--btn) !important; border: 1px solid var(--outline) !important; }}
+button[kind="primary"] * {{ color: #fff !important; }}
+button[kind="primary"]:disabled {{ opacity: .45; }}
+
+/* الهيدر */
+.hero {{
+    background: linear-gradient(135deg, #1e3a8a, #2563eb 60%, #38bdf8);
+    border-radius: 18px; padding: 26px 30px; margin-bottom: 18px;
+}}
+.hero h1, .hero p {{ color: #fff !important; margin: 0; }}
+.hero p {{ opacity: .88; margin-top: 6px; }}
+
+/* نتيجة التوقع */
+.result {{ background: var(--card); border: 2px solid; border-radius: 18px; padding: 24px; text-align: center; margin-top: 16px; }}
+.result .big {{ font-size: 3.2rem; font-weight: 700; line-height: 1.1; }}
+.result .lbl {{ color: var(--muted); }}
+.result .badge {{
+    display: inline-block; margin: 8px 0 10px; padding: 8px 40px;
+    border-radius: 999px; color: #fff; font-size: 2.3rem; font-weight: 700;
+}}
+</style>
+""", unsafe_allow_html=True)
 
 # =====================================================
-# LANGUAGE SWITCHER - TOP
+# 4. LOAD MODEL
 # =====================================================
 
-top_left, top_space, top_ar, top_en = st.columns(
-    [5, 2, 1.5, 1.5]
-)
-
-with top_ar:
-    st.button(
-        "🇪🇬 العربية",
-        key="top_ar",
-        use_container_width=True,
-        type="primary" if IS_AR else "secondary",
-        on_click=switch_language,
-        args=("ar",)
-    )
-
-with top_en:
-    st.button(
-        "🇬🇧 English",
-        key="top_en",
-        use_container_width=True,
-        type="primary" if not IS_AR else "secondary",
-        on_click=switch_language,
-        args=("en",)
-    )
-
-
-# =====================================================
-# LOAD MODEL
-# =====================================================
 
 @st.cache_resource
 def get_bundle():
@@ -290,287 +327,185 @@ def get_bundle():
 
 try:
     bundle = get_bundle()
-
-    cats = bundle["categories"]
-    threshold = bundle["threshold"]
-    val_auc = bundle["val_auc"]
-
+    cats, threshold, val_auc = bundle["categories"], bundle["threshold"], bundle["val_auc"]
 except Exception as e:
-    st.error(f"{t['model_error']}: {e}")
+    st.error(f"{t['err_model']}: {e}")
     st.stop()
 
-
 # =====================================================
-# SIDEBAR
+# 5. SIDEBAR + HEADER + RESULT CARD
 # =====================================================
 
-st.sidebar.title(t["sidebar_title"])
+st.sidebar.title("🏦 " + t["model_info"])
+st.sidebar.metric(t["auc"], f"{val_auc:.4f}")
+st.sidebar.metric(t["threshold"], f"{threshold:.2f}")
 
-st.sidebar.subheader(t["language"])
+st.markdown(f'<div class="hero"><h1>🏦 {t["title"]}</h1><p>{t["subtitle"]}</p></div>',
+            unsafe_allow_html=True)
 
-side_ar, side_en = st.sidebar.columns(2)
+RISK_COLOR = {"High": "#dc2626", "Medium": "#f59e0b", "Low": "#16a34a"}
 
-with side_ar:
-    st.button(
-        "🇪🇬 AR",
-        key="side_ar",
-        use_container_width=True,
-        type="primary" if IS_AR else "secondary",
-        on_click=switch_language,
-        args=("ar",)
-    )
 
-with side_en:
-    st.button(
-        "🇬🇧 EN",
-        key="side_en",
-        use_container_width=True,
-        type="primary" if not IS_AR else "secondary",
-        on_click=switch_language,
-        args=("en",)
-    )
-
-st.sidebar.divider()
-
-st.sidebar.subheader(t["model_info"])
-
-st.sidebar.metric(
-    t["auc"],
-    f"{val_auc:.4f}"
-)
-
-st.sidebar.metric(
-    t["threshold"],
-    f"{threshold:.2f}"
-)
+def show_result(prob):
+    risk = risk_level(prob, threshold)
+    color = RISK_COLOR[risk]
+    # بدون إيموجي: الكلمة نفسها داخل شارة ملونة كبيرة
+    st.markdown(f"""
+    <div class="result" style="border-color:{color}">
+        <div class="big" style="color:{color}">{prob:.1%}</div>
+        <div class="lbl">{t['probability']}</div>
+        <div class="lbl" style="margin-top:14px">{t['risk']}</div>
+        <div class="badge" style="background:{color}">{t[risk]}</div>
+        <div class="lbl">{t[risk + '_msg']}</div>
+    </div>""", unsafe_allow_html=True)
+    st.progress(min(max(float(prob), 0.0), 1.0))
 
 
 # =====================================================
-# MAIN HEADER
+# 6. DROPDOWN HELPERS
 # =====================================================
 
-st.markdown(
-    f'<div class="main-title">🏦 {t["title"]}</div>',
-    unsafe_allow_html=True
-)
 
-st.markdown(
-    f'<div class="main-subtitle">{t["subtitle"]}</div>',
-    unsafe_allow_html=True
-)
-
-st.divider()
+def pick(col, label, key):
+    """قائمة مرتبة أبجديًا، و(Other / XNA / Unknown) في الآخر."""
+    opts = sorted(cats[key], key=lambda v: (v in LAST, cat(v)))
+    default = DEFAULTS.get(key)
+    return col.selectbox(t[label], opts, format_func=cat,
+                         index=opts.index(default) if default in opts else 0)
 
 
-# =====================================================
-# RESULT DISPLAY
-# =====================================================
+def group_label(g):
+    return CAT_AR.get(g, g) if IS_AR else g
 
-def show_result(probability):
 
-    risk = risk_level(probability, threshold)
+def pick_organization(col_group, col_sub):
+    """الأنواع المرقمة (Industry: type 1..13) تتجمع تحت اسم واحد، ولما يختارها تظهر أرقامها."""
+    groups = {}
+    for v in cats["ORGANIZATION_TYPE"]:
+        m = TYPED.match(v)
+        groups.setdefault(m.group(1) if m else v, {})[m.group(2) if m else None] = v
 
-    risk_translations = {
-        "High": ("high", "high_message"),
-        "Medium": ("medium", "medium_message"),
-        "Low": ("low", "low_message")
-    }
+    names = sorted(groups, key=lambda g: (g in LAST, group_label(g)))
+    g = col_group.selectbox(t["organization"], names, format_func=group_label,
+                            index=names.index("Business Entity") if "Business Entity" in names else 0)
+    subs = groups[g]
 
-    risk_key, message_key = risk_translations[risk]
+    if None in subs:  # مفيش أنواع فرعية
+        col_sub.selectbox(t["subtype"], ["—"], disabled=True)
+        return subs[None]
 
-    c1, c2 = st.columns(2)
-
-    c1.metric(
-        t["probability"],
-        f"{probability:.1%}"
-    )
-
-    c2.metric(
-        t["risk"],
-        t[risk_key]
-    )
-
-    st.progress(min(probability / 0.5, 1.0))
-
-    if risk == "High":
-        st.error(f"⚠️ {t[message_key]}")
-
-    elif risk == "Medium":
-        st.warning(f"⚡ {t[message_key]}")
-
-    else:
-        st.success(f"✅ {t[message_key]}")
+    nums = sorted(subs, key=int)
+    n = col_sub.selectbox(t["subtype"], nums,
+                          index=nums.index("3") if "3" in nums else 0,
+                          format_func=lambda x: f"{t['type_word']} {x}")
+    return subs[n]
 
 
 # =====================================================
-# TABS
+# 7. TABS
 # =====================================================
 
-tab1, tab2 = st.tabs([
-    t["single_tab"],
-    t["csv_tab"]
-])
+tab1, tab2 = st.tabs([t["tab1"], t["tab2"]])
 
+# ---------------- Single applicant ----------------
 
-# =====================================================
-# SINGLE APPLICANT
-# =====================================================
+NOT_WORKING = {"Pensioner", "Unemployed", "Student"}
+WORKING = {"Working", "State servant", "Commercial associate", "Businessman"}
 
 with tab1:
+    st.subheader(t["personal"])
 
-    st.markdown(
-        f'<div class="section-title">{t["personal_info"]}</div>',
-        unsafe_allow_html=True
-    )
+    with st.container(border=True):
+        c = st.columns(3)
+        contract = pick(c[0], "contract", "NAME_CONTRACT_TYPE")
+        gender = pick(c[1], "gender", "CODE_GENDER")
+        income_type = pick(c[2], "income_type", "NAME_INCOME_TYPE")
+        education = pick(c[0], "education", "NAME_EDUCATION_TYPE")
+        family = pick(c[1], "family", "NAME_FAMILY_STATUS")
+        housing = pick(c[2], "housing", "NAME_HOUSING_TYPE")
+        occupation = pick(c[0], "occupation", "OCCUPATION_TYPE")
+        organization = pick_organization(c[1], c[2])
 
-    with st.form("single"):
+        st.divider()
 
-        a, b, c = st.columns(3)
+        k = st.columns(3)
+        no_job = k[0].checkbox(t["no_job"])
+        has_car = k[1].checkbox(t["has_car"])
+        work_phone = k[2].checkbox(t["work_phone"])
 
-        contract = a.selectbox(
-            t["contract"],
-            cats["NAME_CONTRACT_TYPE"]
-        )
+        n = st.columns(3)
+        age = n[0].number_input(t["age"], 18, 80, 40)
+        income = n[1].number_input(t["income"], 0.0, 10_000_000.0, 150_000.0, 10_000.0)
+        credit = n[2].number_input(t["credit"], 0.0, 10_000_000.0, 500_000.0, 10_000.0)
+        annuity = n[0].number_input(t["annuity"], 0.0, 500_000.0, 25_000.0, 1_000.0)
+        goods = n[1].number_input(t["goods"], 0.0, 10_000_000.0, 450_000.0, 10_000.0)
+        region = n[2].selectbox(t["region"], [1, 2, 3], index=1)
+        children = n[0].number_input(t["children"], 0, 20, 0)
+        fam_members = n[1].number_input(t["family_members"], 1, 20, 2)
+        employed = n[2].number_input(t["employed"], 0.0, 60.0, 5.0, 0.5, disabled=no_job)
+        car_age = n[0].number_input(t["car_age"], 0, 80, 5, disabled=not has_car)
 
-        gender = b.selectbox(
-            t["gender"],
-            cats["CODE_GENDER"]
-        )
+        st.divider()
+        st.subheader(t["external_scores"])
+        st.caption(t["external_desc"])
 
-        income_type = c.selectbox(
-            t["income_type"],
-            cats["NAME_INCOME_TYPE"]
-        )
-
-        education = a.selectbox(
-            t["education"],
-            cats["NAME_EDUCATION_TYPE"]
-        )
-
-        family = b.selectbox(
-            t["family"],
-            cats["NAME_FAMILY_STATUS"]
-        )
-
-        housing = c.selectbox(
-            t["housing"],
-            cats["NAME_HOUSING_TYPE"]
-        )
-
-        occupation = a.selectbox(
-            t["occupation"],
-            cats["OCCUPATION_TYPE"]
-        )
-
-        organization = b.selectbox(
-            t["organization"],
-            cats["ORGANIZATION_TYPE"]
-        )
-
-        region = c.selectbox(
-            t["region"],
-            [1, 2, 3],
-            index=1
-        )
-
-        age = a.number_input(
-            t["age"], 18, 80, 40
-        )
-
-        income = b.number_input(
-            t["income"],
-            0.0, 10_000_000.0, 150_000.0, 10_000.0
-        )
-
-        credit = c.number_input(
-            t["credit"],
-            0.0, 10_000_000.0, 500_000.0, 10_000.0
-        )
-
-        annuity = a.number_input(
-            t["annuity"],
-            0.0, 500_000.0, 25_000.0, 1_000.0
-        )
-
-        goods = b.number_input(
-            t["goods"],
-            0.0, 10_000_000.0, 450_000.0, 10_000.0
-        )
-
-        children = c.number_input(
-            t["children"], 0, 20, 0
-        )
-
-        fam_members = a.number_input(
-            t["family_members"], 1, 20, 2
-        )
-
-        employed = b.number_input(
-            t["employed"], 0.0, 60.0, 5.0, 0.5
-        )
-
-        no_job = c.checkbox(t["no_job"])
-
-        has_car = a.checkbox(t["has_car"])
-
-        car_age = b.number_input(
-            t["car_age"], 0, 80, 5
-        )
-
-        work_phone = c.checkbox(t["work_phone"])
-
-        st.markdown(f"### {t['ext_title']}")
-        st.caption(t["ext_desc"])
-
-        ext_columns = st.columns(3)
         ext = []
+        for i, col in enumerate(st.columns(3), start=1):
+            known = col.checkbox(f"{t['external_score']} {i} - {t['available']}",
+                                 value=True, key=f"known_{i}")
+            val = col.slider(f"{t['external_score']} {i}", 0.0, 1.0, 0.5, 0.01,
+                             key=f"ext_{i}", disabled=not known)
+            ext.append(val if known else None)
 
-        for i, col in enumerate(ext_columns, start=1):
+        with st.expander(t["extra"]):
+            use_extra = st.checkbox(t["use_extra"])
+            e = st.columns(3)
+            reg_years = e[0].number_input(t["registration"], 0.0, 80.0, 10.0)
+            id_years = e[1].number_input(t["id_published"], 0.0, 80.0, 8.0)
+            phone_years = e[2].number_input(t["phone_change"], 0.0, 20.0, 2.0)
+            bureau = e[0].number_input(t["bureau"], 0, 30, 1)
 
-            known = col.checkbox(
-                f"EXT_SOURCE_{i} {t['available']}",
-                value=True,
-                key=f"known_{i}"
-            )
+    # ---------- التحقق من صحة البيانات ----------
+    errors, warns = [], []
+    inc = cat(income_type)
 
-            value = col.slider(
-                f"EXT_SOURCE_{i}",
-                0.0, 1.0, 0.5, 0.01,
-                key=f"ext_{i}"
-            )
+    if gender == "M" and income_type == "Maternity leave":
+        errors.append(t["e_maternity"])
+    if not no_job and employed > age - 14:
+        errors.append(t["e_employed"].format(y=employed, a=age))
+    if income <= 0:
+        errors.append(t["e_income"])
+    if credit <= 0:
+        errors.append(t["e_credit"])
+    if fam_members < children + 1:
+        errors.append(t["e_family"].format(f=fam_members, c=children))
+    if use_extra:
+        for label, years in (("registration", reg_years), ("id_published", id_years),
+                             ("phone_change", phone_years)):
+            if years > age:
+                errors.append(t["e_days"].format(n=t[label], y=years, a=age))
 
-            ext.append(value if known else None)
+    if income_type in NOT_WORKING and not no_job:
+        warns.append(t["w_notworking"].format(i=inc))
+    if no_job and income_type in WORKING:
+        warns.append(t["w_working"].format(i=inc))
+    if (education == "Higher education" and age < 21) or (education == "Academic degree" and age < 24):
+        warns.append(t["w_edu"].format(a=age))
+    if income_type == "Pensioner" and age < 45:
+        warns.append(t["w_pension"].format(a=age))
+    if has_car and car_age > age - 18:
+        warns.append(t["w_car"].format(c=car_age))
+    if income > 0 and credit > 20 * income:
+        warns.append(t["w_ratio"])
+    if income > 0 and annuity > income:
+        warns.append(t["w_annuity"])
 
-        more = st.checkbox(t["extra"])
+    for msg in errors:
+        st.error(msg)
+    for msg in warns:
+        st.warning(msg)
 
-        with st.expander(t["extra_title"]):
-
-            m1, m2, m3 = st.columns(3)
-
-            reg_years = m1.number_input(
-                t["registration"], 0.0, 80.0, 10.0
-            )
-
-            id_years = m2.number_input(
-                t["id_publish"], 0.0, 80.0, 8.0
-            )
-
-            phone_years = m3.number_input(
-                t["phone_change"], 0.0, 20.0, 2.0
-            )
-
-            bureau_year = m1.number_input(
-                t["bureau"], 0, 30, 1
-            )
-
-        go = st.form_submit_button(
-            t["calculate"],
-            use_container_width=True
-        )
-
-
-    if go:
-
+    if st.button(t["calculate"], type="primary", disabled=bool(errors)):
         payload = {
             "NAME_CONTRACT_TYPE": contract,
             "CODE_GENDER": gender,
@@ -588,9 +523,7 @@ with tab1:
             "AMT_ANNUITY": annuity,
             "AMT_GOODS_PRICE": goods,
             "DAYS_BIRTH": -age * 365,
-            "DAYS_EMPLOYED": (
-                365243 if no_job else -employed * 365
-            ),
+            "DAYS_EMPLOYED": 365243 if no_job else -employed * 365,
             "FLAG_EMP_PHONE": 0 if no_job else 1,
             "FLAG_WORK_PHONE": int(work_phone),
             "OWN_CAR_AGE": car_age if has_car else None,
@@ -598,150 +531,65 @@ with tab1:
             "EXT_SOURCE_2": ext[1],
             "EXT_SOURCE_3": ext[2],
         }
-
-        if more:
-
+        if use_extra:
             payload.update({
                 "DAYS_REGISTRATION": -reg_years * 365,
                 "DAYS_ID_PUBLISH": -id_years * 365,
                 "DAYS_LAST_PHONE_CHANGE": -phone_years * 365,
-                "AMT_REQ_CREDIT_BUREAU_YEAR": bureau_year,
+                "AMT_REQ_CREDIT_BUREAU_YEAR": bureau,
             })
-
         try:
+            show_result(predict(bundle, [payload])[0])
+        except Exception as ex:
+            st.error(f"{t['err_pred']}: {ex}")
 
-            probability = predict(bundle, [payload])[0]
-
-            show_result(probability)
-
-        except Exception as e:
-
-            st.error(f"{t['prediction_error']}: {e}")
-
-
-# =====================================================
-# CSV BATCH PREDICTION
-# =====================================================
+# ---------------- CSV batch ----------------
 
 with tab2:
-
     st.write(t["csv_desc"])
+    uploaded = st.file_uploader(t["upload"], type=["csv"])
 
-    file = st.file_uploader(
-        t["upload"],
-        type=["csv"]
-    )
-
-    if file is not None:
-
+    if uploaded is not None:
         try:
+            df = pd.read_csv(uploaded)
+        except Exception as ex:
+            st.error(f"{t['err_csv']}: {ex}")
+            df = None
 
-            df = pd.read_csv(file)
-
-            st.info(
-                f"{t['customers']}: {len(df):,}"
-            )
-
+        if df is not None and df.empty:
+            st.warning(t["empty"])
+        elif df is not None:
+            st.info(f"{t['count']}: {len(df):,}")
             st.subheader(t["preview"])
+            st.dataframe(df.head())
 
-            st.dataframe(
-                df.head(),
-                use_container_width=True
-            )
+            if st.button(t["run_all"], type="primary"):
+                try:
+                    probs, bar, size = [], st.progress(0.0), 5000
+                    for start in range(0, len(df), size):
+                        chunk = df.iloc[start:start + size]
+                        probs.extend(predict(bundle, chunk.to_dict(orient="records")))
+                        bar.progress(min((start + len(chunk)) / len(df), 1.0))
 
-            if st.button(
-                t["predict_all"],
-                use_container_width=True
-            ):
+                    out = pd.DataFrame({
+                        t["probability"]: probs,
+                        t["risk"]: [t[risk_level(p, threshold)] for p in probs],
+                    })
+                    if "SK_ID_CURR" in df.columns:
+                        out.insert(0, "SK_ID_CURR", df["SK_ID_CURR"].values)
 
-                if df.empty:
-                    st.warning(t["empty"])
-                    st.stop()
+                    st.success(t["done"])
+                    st.subheader(t["results"])
+                    st.dataframe(out.head(100))
 
-                predictions = []
+                    st.subheader(t["distribution"])
+                    order = [t["High"], t["Medium"], t["Low"]]
+                    st.bar_chart(out[t["risk"]].value_counts().reindex(order, fill_value=0))
 
-                progress = st.progress(0.0)
-
-                chunk_size = 5000
-
-                for i in range(0, len(df), chunk_size):
-
-                    chunk = df.iloc[i:i + chunk_size]
-
-                    probabilities = predict(
-                        bundle,
-                        chunk.to_dict(orient="records")
-                    )
-
-                    predictions.extend(probabilities)
-
-                    progress.progress(
-                        min((i + len(chunk)) / len(df), 1.0)
-                    )
-
-                results = pd.DataFrame({
-                    "probability": predictions
-                })
-
-                results["risk"] = results["probability"].apply(
-                    lambda p: risk_level(p, threshold)
-                )
-
-                results["risk"] = results["risk"].map({
-                    "High": t["high"],
-                    "Medium": t["medium"],
-                    "Low": t["low"]
-                })
-
-                results = results.rename(columns={
-                    "probability": t["probability"],
-                    "risk": t["risk"]
-                })
-
-                if "SK_ID_CURR" in df.columns:
-
-                    results.insert(
-                        0,
-                        "SK_ID_CURR",
-                        df["SK_ID_CURR"].values
-                    )
-
-                st.success(t["success"])
-
-                st.subheader(t["result_preview"])
-
-                st.dataframe(
-                    results.head(100),
-                    use_container_width=True
-                )
-
-                st.subheader(t["distribution"])
-
-                risk_counts = results[t["risk"]].value_counts()
-
-                st.bar_chart(risk_counts)
-
-                st.download_button(
-                    label=t["download"],
-                    data=results.to_csv(
-                        index=False
-                    ).encode("utf-8-sig"),
-                    file_name="predictions.csv",
-                    mime="text/csv",
-                    use_container_width=True
-                )
-
-        except Exception as e:
-
-            st.error(f"{t['csv_error']}: {e}")
-
-
-# =====================================================
-# FOOTER
-# =====================================================
+                    st.download_button(t["download"], out.to_csv(index=False).encode("utf-8-sig"),
+                                       file_name="predictions.csv", mime="text/csv")
+                except Exception as ex:
+                    st.error(f"{t['err_pred']}: {ex}")
 
 st.divider()
-
-st.caption(
-    f"🏦 {t['footer']}"
-)
+st.caption("🏦 " + t["footer"])
